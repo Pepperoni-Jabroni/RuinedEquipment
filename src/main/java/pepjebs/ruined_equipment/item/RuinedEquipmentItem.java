@@ -1,116 +1,57 @@
 package pepjebs.ruined_equipment.item;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.minecraft.client.item.TooltipContext;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Rarity;
-import net.minecraft.world.World;
-import org.jetbrains.annotations.Nullable;
-import pepjebs.ruined_equipment.RuinedEquipmentMod;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.enchantment.Enchantment;
 import pepjebs.ruined_equipment.utils.RuinedEquipmentUtils;
 
-import java.util.List;
-import java.util.Map;
+import java.util.function.Consumer;
 
 public class RuinedEquipmentItem extends Item {
 
-    public RuinedEquipmentItem(Settings settings) {
-        super(settings);
+    public RuinedEquipmentItem(Properties properties) {
+        super(properties);
     }
 
+    /** "Ruined " + the vanilla item's name. */
     @Override
-    public String getTranslationKey() {
-        return "item.ruined_equipment.ruined_prefix";
-    }
-
-    @Environment(EnvType.CLIENT)
-    @Override
-    public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        super.appendTooltip(stack, world, tooltip, context);
-        appendRuinedTooltip(stack, tooltip);
-    }
-
-    public static void appendRuinedTooltip(
-            ItemStack stack,
-            List<Text> tooltip) {
-        if (stack.getNbt() == null) return;
-        String tagString = stack.getNbt().getString(RuinedEquipmentUtils.RUINED_ENCHTS_TAG);
-        Map<Enchantment, Integer> enchantMap = RuinedEquipmentUtils.processEncodedEnchantments(tagString);
-        if (enchantMap != null) {
-            if (stack.hasGlint()) {
-                tooltip.set(0, tooltip.get(0).copy().formatted(Formatting.AQUA));
-            }
-
-            for (Map.Entry<Enchantment, Integer> enchant : enchantMap.entrySet()) {
-                tooltip.add(Text.literal(
-                        enchant.getKey().getName(enchant.getValue()).getString()).formatted(Formatting.GRAY));
-            }
-        }
-        if (stack.getNbt() != null && stack.getNbt().contains(RuinedEquipmentMod.RUINED_MAX_ENCHT_TAG)
-                && stack.getNbt().getBoolean(RuinedEquipmentMod.RUINED_MAX_ENCHT_TAG)) {
-            tooltip.add(Text.translatable("item.ruined_equipment.ruined_upgrading").formatted(Formatting.GRAY));
-                    ;
-        }
-        if (stack.getItem() == Registries.ITEM.get(new Identifier(RuinedEquipmentMod.MOD_ID, "ruined_shield"))
-                && stack.getNbt().contains("BlockEntityTag")) {
-            tooltip.add(Text.translatable("item.ruined_equipment.ruined_shield.banner")
-                    .formatted(Formatting.GRAY)
-                    .formatted(Formatting.ITALIC));
-        }
-    }
-
-    @Override
-    @Environment(EnvType.CLIENT)
-    public Text getName() {
-        // Get existing text
-        MutableText supered = super.getName().copyContentOnly();
-        // Append vanilla item's name
+    public Component getName(ItemStack stack) {
         Item vanillaItem = RuinedEquipmentItems.getVanillaItemMap().get(this);
-        supered = supered.append(Text.translatable(vanillaItem.getTranslationKey()));
-        return supered;
+        var name = Component.translatable("item.ruined_equipment.ruined_prefix");
+        return vanillaItem == null ? name : name.append(Component.translatable(vanillaItem.getDescriptionId()));
     }
 
     @Override
-    @Environment(EnvType.CLIENT)
-    public Text getName(ItemStack stack) {
-        // Get existing text
-        MutableText supered = super.getName().copyContentOnly();
-        // Append vanilla item's name
-        Item vanillaItem = RuinedEquipmentItems.getVanillaItemMap().get(this);
-        supered = supered.append(Text.translatable(vanillaItem.getTranslationKey()));
-        // Add the Aqua text if it has a glint
-        if (hasGlint(stack)) {
-            supered = supered.formatted(Formatting.AQUA);
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+                                Consumer<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, context, display, tooltip, flag);
+        appendRuinedTooltip(stack, context, tooltip);
+    }
+
+    public static void appendRuinedTooltip(ItemStack stack, TooltipContext context, Consumer<Component> tooltip) {
+        var enchantments = RuinedEquipmentUtils.getRuinedEnchantments(stack, context.registries());
+        for (var entry : enchantments.entrySet()) {
+            tooltip.accept(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).copy()
+                    .withStyle(ChatFormatting.GRAY));
         }
-        return supered;
+        if (RuinedEquipmentUtils.isEmpowered(stack)) {
+            tooltip.accept(Component.translatable("item.ruined_equipment.ruined_upgrading").withStyle(ChatFormatting.GRAY));
+        }
+        var banner = stack.get(DataComponents.BANNER_PATTERNS);
+        if (RuinedEquipmentUtils.getVanillaItem(stack) == Items.SHIELD && banner != null && !banner.layers().isEmpty()) {
+            tooltip.accept(Component.translatable("item.ruined_equipment.ruined_shield.banner")
+                    .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+        }
     }
 
     @Override
-    public boolean hasGlint(ItemStack stack) {
-        return hasRuinedGlint(stack);
-    }
-
-    public static boolean hasRuinedGlint(ItemStack stack) {
-        return stack != null && stack.getNbt() != null
-                && stack.getNbt().getString(RuinedEquipmentUtils.RUINED_ENCHTS_TAG) != null
-                && !stack.getNbt().getString(RuinedEquipmentUtils.RUINED_ENCHTS_TAG).isEmpty();
-    }
-
-    @Override
-    public Rarity getRarity(ItemStack stack) {
-        return getRuinedRarity(stack);
-    }
-
-
-    public static Rarity getRuinedRarity(ItemStack stack) {
-        return hasRuinedGlint(stack) ? Rarity.RARE : Rarity.COMMON;
+    public boolean isFoil(ItemStack stack) {
+        return RuinedEquipmentUtils.hasRuinedEnchantments(stack);
     }
 }

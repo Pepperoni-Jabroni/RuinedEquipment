@@ -1,116 +1,98 @@
 package pepjebs.ruined_equipment.recipe;
 
-import net.minecraft.inventory.RecipeInputInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.recipe.RecipeSerializer;
-import net.minecraft.recipe.SpecialCraftingRecipe;
-import net.minecraft.recipe.book.CraftingRecipeCategory;
-import net.minecraft.registry.DynamicRegistryManager;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.World;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CustomRecipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.Level;
 import pepjebs.ruined_equipment.RuinedEquipmentMod;
-import pepjebs.ruined_equipment.item.RuinedAshesItem;
 import pepjebs.ruined_equipment.item.RuinedEquipmentItems;
 import pepjebs.ruined_equipment.utils.RuinedEquipmentUtils;
 
-import java.util.ArrayList;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Objects;
 
-public class RuinedEquipmentCraftRepair extends SpecialCraftingRecipe {
+/**
+ * Crafting-grid repair: two of the same ruined item / ruined + its vanilla item / two matching ashes / ashes + its item.
+ */
+public class RuinedEquipmentCraftRepair extends CustomRecipe {
 
     // Default bonus is 0.05
     public static final double REPAIR_MODIFIER = 0.07;
 
-    public RuinedEquipmentCraftRepair(CraftingRecipeCategory category) {
-        super(category);
+    public static final RuinedEquipmentCraftRepair INSTANCE = new RuinedEquipmentCraftRepair();
+    public static final RecipeSerializer<RuinedEquipmentCraftRepair> SERIALIZER =
+            new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
+
+    private static List<ItemStack> nonEmpty(CraftingInput input) {
+        return input.items().stream().filter(s -> !s.isEmpty()).toList();
     }
 
     @Override
-    public boolean matches(RecipeInputInventory inv, World world) {
+    public boolean matches(CraftingInput input, Level level) {
         if (RuinedEquipmentMod.CONFIG != null && !RuinedEquipmentMod.CONFIG.enableCraftingGridRuinedRepair)
             return false;
-        ArrayList<ItemStack> craftingStacks = new ArrayList<>();
-        for(int i = 0; i < inv.size(); i++) {
-            if (!inv.getStack(i).isEmpty()) {
-                craftingStacks.add(inv.getStack(i));
+        var stacks = nonEmpty(input);
+        if (stacks.size() != 2) return false;
+        ItemStack a = stacks.get(0), b = stacks.get(1);
+        var ruinedMap = RuinedEquipmentItems.getVanillaItemMap();
+        if (a.getItem() == b.getItem()) {
+            if (ruinedMap.containsKey(a.getItem())) return true;
+            if (a.getItem() == RuinedEquipmentMod.RUINED_ASHES_ITEM) {
+                Identifier one = RuinedEquipmentUtils.getItemKey(a);
+                return one != null && one.equals(RuinedEquipmentUtils.getItemKey(b));
             }
+            return false;
         }
-        if (craftingStacks.size() == 2) {
-            Set<Item> items = craftingStacks.stream().map(ItemStack::getItem).collect(Collectors.toSet());
-            if (items.size() == 1) {
-                for (Map.Entry<Item, Item> itemMap : RuinedEquipmentItems.getVanillaItemMap().entrySet()) {
-                    if (items.contains(itemMap.getKey())) return true;
-                }
-                if (items.toArray()[0] == RuinedEquipmentMod.RUINED_ASHES_ITEM) {
-                    Identifier one = RuinedEquipmentUtils.getItemKeyIdFromItemStack(craftingStacks.get(0));
-                    Identifier two = RuinedEquipmentUtils.getItemKeyIdFromItemStack(craftingStacks.get(1));
-                    return one != null && one.equals(two);
-                }
-            } else {
-                for (Map.Entry<Item, Item> itemMap : RuinedEquipmentItems.getVanillaItemMap().entrySet()) {
-                    if (items.contains(itemMap.getKey()) && items.contains(itemMap.getValue())) return true;
-                }
-                ItemStack ruinedItem = craftingStacks.stream().filter(
-                        i -> i.getItem() instanceof RuinedAshesItem).findFirst().orElse(null);
-                if (ruinedItem == null) return false;
-                Identifier repairingItem = RuinedEquipmentUtils.getItemKeyIdFromItemStack(ruinedItem);
-                ItemStack moddedRepair = craftingStacks
-                        .stream()
-                        .filter(i -> Registries.ITEM.getId(i.getItem()).compareTo(repairingItem) == 0)
-                        .findFirst()
-                        .orElse(null);
-                return moddedRepair != null;
-            }
-        }
-        return false;
+        // ruined + its vanilla item (either order)
+        if (ruinedMap.get(a.getItem()) == b.getItem() || ruinedMap.get(b.getItem()) == a.getItem()) return true;
+        // ashes + the item it came from
+        ItemStack ashes = a.getItem() == RuinedEquipmentMod.RUINED_ASHES_ITEM ? a
+                : b.getItem() == RuinedEquipmentMod.RUINED_ASHES_ITEM ? b : null;
+        if (ashes == null) return false;
+        ItemStack other = ashes == a ? b : a;
+        return Objects.equals(RuinedEquipmentUtils.getItemKey(ashes), BuiltInRegistries.ITEM.getKey(other.getItem()));
     }
 
     @Override
-    public ItemStack craft(RecipeInputInventory inv, DynamicRegistryManager registryManager) {
+    public ItemStack assemble(CraftingInput input) {
         ItemStack repairingItem = ItemStack.EMPTY;
         ItemStack ruinedItem = ItemStack.EMPTY;
-        ItemStack t;
-        for(int i = 0; i < inv.size(); i++) {
-            t = inv.getStack(i);
-            if (!t.isEmpty()) {
-                if (RuinedEquipmentUtils.isRuinedItem(t.getItem())) {
-                    ruinedItem = t;
-                } else {
-                    repairingItem = t;
-                }
+        for (ItemStack stack : nonEmpty(input)) {
+            if (RuinedEquipmentUtils.isRuinedItem(stack.getItem())) {
+                ruinedItem = stack;
+            } else {
+                repairingItem = stack;
             }
         }
         ItemStack newStack;
         int targetDamage;
-        if (ruinedItem.getItem() == RuinedEquipmentMod.RUINED_ASHES_ITEM) {
-            Item item = Registries.ITEM.get(RuinedEquipmentUtils.getItemKeyIdFromItemStack(ruinedItem));
+        if (!repairingItem.isEmpty()) {
+            // Ruined + a working copy: the working copy gets a bit of durability back (and loses its enchantments)
+            newStack = repairingItem.copyWithCount(1);
+            newStack.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+            targetDamage = newStack.getDamageValue() - (int) (REPAIR_MODIFIER * newStack.getMaxDamage());
+        } else {
+            // Two ruined items: a fresh, nearly-broken item
+            var item = RuinedEquipmentUtils.getVanillaItem(ruinedItem);
+            if (item == null) return ItemStack.EMPTY;
             newStack = new ItemStack(item);
             targetDamage = (int) ((1.0 - REPAIR_MODIFIER) * newStack.getMaxDamage());
-        } else if (repairingItem != ItemStack.EMPTY) {
-            newStack = repairingItem.copy();
-            if (newStack.getNbt() != null) newStack.getNbt().remove("Enchantments");
-            targetDamage =
-                    newStack.getDamage() - (int)(REPAIR_MODIFIER * newStack.getMaxDamage());
-        } else {
-            newStack =
-                    new ItemStack(RuinedEquipmentItems.getVanillaItemMap().get(ruinedItem.getItem()));
-            targetDamage = (int) ((1.0 - REPAIR_MODIFIER) * newStack.getMaxDamage());
         }
-        newStack.setDamage(Math.max(targetDamage, 0));
+        if (newStack.isDamageableItem()) {
+            newStack.setDamageValue(Math.max(targetDamage, 0));
+        }
         return newStack;
     }
 
     @Override
-    public boolean fits(int width, int height) {
-        return width * height >= 2;
-    }
-
-    @Override
-    public RecipeSerializer<?> getSerializer() {
-        return RuinedEquipmentMod.RUINED_CRAFT_REPAIR_RECIPE;
+    public RecipeSerializer<RuinedEquipmentCraftRepair> getSerializer() {
+        return SERIALIZER;
     }
 }

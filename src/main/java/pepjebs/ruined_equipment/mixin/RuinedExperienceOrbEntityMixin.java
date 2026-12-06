@@ -1,61 +1,54 @@
 package pepjebs.ruined_equipment.mixin;
 
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.ExperienceOrbEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Hand;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantments;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import pepjebs.ruined_equipment.RuinedEquipmentMod;
 import pepjebs.ruined_equipment.utils.RuinedEquipmentUtils;
 
-@Mixin(ExperienceOrbEntity.class)
+@Mixin(ExperienceOrb.class)
 public abstract class RuinedExperienceOrbEntityMixin {
 
-    @Shadow
-    private int amount;
+    // Vanilla Mending: 2 durability per XP point
+    private static final int DURABILITY_PER_XP = 2;
 
-    @Inject(method = "onPlayerCollision", at = @At("INVOKE"))
-    private void doRuinedRepairOnPlayerCollision(PlayerEntity player, CallbackInfo ci) {
-        if (!player.getWorld().isClient) {
-            if (RuinedEquipmentMod.CONFIG != null && !RuinedEquipmentMod.CONFIG.enableRuinedMendingRepair)
-                return;
-            doPlayerHandRuinedMendingRepair(player, Hand.MAIN_HAND);
-            doPlayerHandRuinedMendingRepair(player, Hand.OFF_HAND);
-        }
-    }
-
-    private void doPlayerHandRuinedMendingRepair(PlayerEntity player, Hand hand) {
-        ItemStack handStack = player.getStackInHand(hand);
-        if (RuinedEquipmentUtils.isRuinedItem(handStack.getItem())
-                && RuinedEquipmentUtils.ruinedItemHasEnchantment(handStack, Enchantments.MENDING)) {
-            player.experiencePickUpDelay = 2;
-            player.sendPickup((ExperienceOrbEntity)(Object)this, 1);
-            if (this.amount > 0) {
-                Item vanillaItem = RuinedEquipmentUtils.getRepairItemForItemStack(handStack);
-                int repairAmount = getMendingRepairAmount(this.amount);
-                ItemStack repaired = RuinedEquipmentUtils.generateRepairedItemForAnvilByDamage(
-                        handStack, vanillaItem.getMaxDamage() - repairAmount);
-                if (RuinedEquipmentMod.CONFIG != null && RuinedEquipmentMod.CONFIG.enableSetRuinedItemInHand) {
-                    if (hand == Hand.MAIN_HAND) {
-                        player.getInventory().main.set(player.getInventory().selectedSlot, repaired);
-                    } else {
-                        player.getInventory().offHand.set(0, repaired);
-                    }
-                } else {
-                    player.getInventory().offerOrDrop(repaired);
-                }
-                this.amount -= getMendingRepairCost(repairAmount);
+    /**
+     * Vanilla's Mending entry point: returns the XP left over after repairs. A ruined Mending item held in either
+     * hand soaks up the XP first and turns back into its vanilla item.
+     */
+    @Inject(method = "repairPlayerItems", at = @At("HEAD"), cancellable = true)
+    private void repairRuinedItems(ServerPlayer player, int value, CallbackInfoReturnable<Integer> cir) {
+        if (RuinedEquipmentMod.CONFIG != null && !RuinedEquipmentMod.CONFIG.enableRuinedMendingRepair) return;
+        var registries = player.level().registryAccess();
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack handStack = player.getItemInHand(hand);
+            if (!RuinedEquipmentUtils.isRuinedItem(handStack.getItem())
+                    || !RuinedEquipmentUtils.ruinedItemHasEnchantment(handStack, Enchantments.MENDING, registries)) {
+                continue;
             }
+            var vanillaItem = RuinedEquipmentUtils.getVanillaItem(handStack);
+            if (vanillaItem == null) continue;
+            int maxDamage = new ItemStack(vanillaItem).getMaxDamage();
+            if (maxDamage <= 0) continue;
+            int repairAmount = Math.min(value * DURABILITY_PER_XP, maxDamage);
+            int xpUsed = (repairAmount + DURABILITY_PER_XP - 1) / DURABILITY_PER_XP;
+            ItemStack repaired = RuinedEquipmentUtils.generateRepairedItemByDamage(
+                    handStack, maxDamage - repairAmount, registries);
+            if (RuinedEquipmentMod.CONFIG == null || RuinedEquipmentMod.CONFIG.enableSetRuinedItemInHand) {
+                player.setItemInHand(hand, repaired);
+            } else {
+                player.setItemInHand(hand, ItemStack.EMPTY);
+                player.getInventory().placeItemBackInInventory(repaired, Prediction.SERVER_ONLY);
+            }
+            cir.setReturnValue(Math.max(value - xpUsed, 0));
+            return;
         }
     }
-
-    @Shadow abstract int getMendingRepairCost(int repairAmount);
-
-    @Shadow abstract int getMendingRepairAmount(int experienceAmount);
 }

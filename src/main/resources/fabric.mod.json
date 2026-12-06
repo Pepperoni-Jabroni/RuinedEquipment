@@ -19,15 +19,14 @@
   "environment": "*",
   "entrypoints": {
     "main": ["pepjebs.ruined_equipment.RuinedEquipmentMod"],
-    "client": ["pepjebs.ruined_equipment.client.RuinedEquipmentClient"],
     "modmenu": ["pepjebs.ruined_equipment.config.RuinedEquipmentModMenuApiImpl"]
   },
   "mixins": ["ruined_equipment.mixins.json"],
 
   "depends": {
-    "fabricloader": ">=0.15.9",
-    "fabric": "*",
-    "minecraft": ["1.20.4", "1.20.5"],
-    "java": ">=17"
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "minecraft": "~26.3",
+    "java": ">=25"
   }
 }

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "ruined_equipment:ruined_leather_helmet",
+    "ruined_equipment:ruined_leather_chestplate",
+    "ruined_equipment:ruined_leather_leggings",
+    "ruined_equipment:ruined_leather_boots"
+  ]
+}

@@ -1,45 +1,40 @@
 package pepjebs.ruined_equipment.item;
 
-import net.minecraft.client.item.TooltipContext;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Rarity;
-import net.minecraft.world.World;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import pepjebs.ruined_equipment.utils.RuinedEquipmentUtils;
 
-import java.util.List;
+import java.util.function.Consumer;
 
 public class RuinedAshesItem extends Item {
-    public RuinedAshesItem(Settings settings) {
-        super(settings);
+
+    public RuinedAshesItem(Properties properties) {
+        super(properties);
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        super.appendTooltip(stack, world, tooltip, context);
-        Identifier id = RuinedEquipmentUtils.getItemKeyIdFromItemStack(stack);
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+                                Consumer<Component> tooltip, TooltipFlag flag) {
+        super.appendHoverText(stack, context, display, tooltip, flag);
+        var id = RuinedEquipmentUtils.getItemKey(stack);
         if (id == null) return;
-        Item item = Registries.ITEM .get(id);
-        if (stack.hasCustomName()) {
-            tooltip.add(Text.translatable(this.getTranslationKey()).formatted(Formatting.GRAY));
+        var item = BuiltInRegistries.ITEM.getOptional(id);
+        if (item.isEmpty()) return;
+        if (stack.has(DataComponents.CUSTOM_NAME)) {
+            tooltip.accept(Component.translatable(this.getDescriptionId()).withStyle(ChatFormatting.GRAY));
         }
-        tooltip.add(Text.translatable(item.getTranslationKey(stack)).formatted(Formatting.GRAY));
-        RuinedEquipmentItem.appendRuinedTooltip(stack, tooltip);
+        tooltip.accept(Component.translatable(item.get().getDescriptionId()).withStyle(ChatFormatting.GRAY));
+        RuinedEquipmentItem.appendRuinedTooltip(stack, context, tooltip);
     }
 
     @Override
-    public boolean hasGlint(ItemStack stack) {
-        return RuinedEquipmentItem.hasRuinedGlint(stack);
-    }
-
-    @Override
-    public Rarity getRarity(ItemStack stack) {
-        return RuinedEquipmentItem.getRuinedRarity(stack);
+    public boolean isFoil(ItemStack stack) {
+        return RuinedEquipmentUtils.hasRuinedEnchantments(stack);
     }
 }

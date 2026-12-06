@@ -50,6 +50,6 @@ public class RuinedEquipmentConfig implements ConfigData {
     public boolean enableLoreSetWithNameTag = true;
 
     @ConfigEntry.Gui.Tooltip()
-    @Comment("When 'true', Ruined Items will not generate if an Item breaks without any NBT data specified (besides Damage).")
+    @Comment("When 'true', Ruined Items will not generate if an Item breaks without any NBT data specified (besides durability damage).")
     public boolean skipEmptyNBTEquipmentBreaks = false;
 }
